@@ -69,27 +69,34 @@ static void RunDisplay(void *) {
 static void RunMqtt(void *) {
   Telemetry telemetry;
   char payload[MQTT_PAYLOAD_SIZE];
-  TickType_t lastWake = xTaskGetTickCount();
   for (;;) {
     KeepMqttAlive();
     if (xQueuePeek(telemetryQueue, &telemetry, 0) == pdTRUE) {
       BuildTelemetryJson(telemetry, payload, sizeof(payload));
       PublishMqtt(MQTT_TOPIC, payload);
     }
-    vTaskDelayUntil(&lastWake, pdMS_TO_TICKS(MQTT_TASK_PERIOD_MS));
+    vTaskDelay(pdMS_TO_TICKS(MQTT_TASK_PERIOD_MS));
   }
 }
 
 static void PrintControl(const Telemetry &telemetry) {
-  Serial.printf("Potentiometer: %5.1f %% | Motor: %5.1f %% | Stack free: %u\n", telemetry.potentiometer, telemetry.motor, uxTaskGetStackHighWaterMark(controlTask));
+  Serial.printf("Potentiometer: %5.1f %% | Motor: %5.1f %%\n", telemetry.potentiometer, telemetry.motor);
 }
 
-static void PrintDisplayTask() {
-  Serial.printf("Display task stack free: %u\n", uxTaskGetStackHighWaterMark(displayTask));
+static void PrintTaskStack(TaskHandle_t task, unsigned size) {
+  unsigned unused = uxTaskGetStackHighWaterMark(task);
+  Serial.printf("%-8s stack used: %5u / %5u | free: %5u\n", pcTaskGetName(task), size - unused, size, unused);
 }
 
-static void PrintMqttTask() {
-  Serial.printf("MQTT task stack free: %u\n", uxTaskGetStackHighWaterMark(mqttTask));
+static void PrintTasks() {
+  PrintTaskStack(controlTask, CONTROL_TASK_STACK);
+  PrintTaskStack(displayTask, DISPLAY_TASK_STACK);
+  PrintTaskStack(mqttTask, MQTT_TASK_STACK);
+  PrintTaskStack(monitorTask, MONITOR_TASK_STACK);
+}
+
+static void PrintMemory() {
+  Serial.printf("Heap free: %lu | Min free: %lu | Largest block: %lu\n", ESP.getFreeHeap(), ESP.getMinFreeHeap(), ESP.getMaxAllocHeap());
 }
 
 static void RunMonitor(void *) {
@@ -98,8 +105,8 @@ static void RunMonitor(void *) {
   for (;;) {
     if (xQueuePeek(telemetryQueue, &telemetry, 0) == pdTRUE) PrintControl(telemetry);
     PrintHall();
-    PrintDisplayTask();
-    PrintMqttTask();
+    PrintTasks();
+    PrintMemory();
 //    PrintWifi();
 //    PrintMqtt();
     vTaskDelayUntil(&lastWake, pdMS_TO_TICKS(MONITOR_TASK_PERIOD_MS));
@@ -131,7 +138,7 @@ void setup() {
   xTaskCreatePinnedToCore(RunControl, "control", CONTROL_TASK_STACK, nullptr, CONTROL_TASK_PRIORITY, &controlTask, CONTROL_TASK_CORE);
   xTaskCreatePinnedToCore(RunDisplay, "display", DISPLAY_TASK_STACK, nullptr, DISPLAY_TASK_PRIORITY, &displayTask, DISPLAY_TASK_CORE);
   xTaskCreatePinnedToCore(RunMqtt, "mqtt", MQTT_TASK_STACK, nullptr, MQTT_TASK_PRIORITY, &mqttTask, MQTT_TASK_CORE);
-//  xTaskCreatePinnedToCore(RunMonitor, "monitor", MONITOR_TASK_STACK, nullptr, MONITOR_TASK_PRIORITY, &monitorTask, MONITOR_TASK_CORE);
+  xTaskCreatePinnedToCore(RunMonitor, "monitor", MONITOR_TASK_STACK, nullptr, MONITOR_TASK_PRIORITY, &monitorTask, MONITOR_TASK_CORE);
 }
 
 void loop() {
