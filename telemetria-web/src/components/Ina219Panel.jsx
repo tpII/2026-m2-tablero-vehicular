@@ -1,13 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-} from "recharts";
+import { useEffect, useRef } from "react";
+import { SmoothieChart, TimeSeries } from "smoothie";
 import useTelemetry from "../mqtt/useTelemetry";
 
 // Sin telemetria el hook entrega ceros; el fallback cubre valores no numericos.
@@ -17,13 +9,23 @@ const safe = (value) => (Number.isFinite(value) ? value : 0);
 const fmtMilliamps = (value) => Math.round(safe(value) * 1000);
 const fmtPower = (value) => safe(value).toFixed(3);
 
-// Consumo del INA219: grafico de corriente + lecturas de corriente y potencia.
+// Tooltip nativo de smoothie: hora local y valor entero en mA.
+const formatTooltip = (timestamp, datos) => {
+  if (!datos.length) return "";
+
+  const hora = new Date(timestamp).toLocaleTimeString();
+  const valor = Math.round(datos[0].value);
+  return `${hora}<br>Corriente (mA): ${valor} mA`;
+};
+
+// Consumo del INA219: grafico en tiempo real + lecturas de corriente y potencia.
 export default function Ina219Panel() {
   const { data, source, lastSeen, historyCount, getHistory } = useTelemetry();
   const live = source === "esp32";
-  const [energyData, setEnergyData] = useState([]);
-  const wasLive = useRef(false);
-  const lastEnergySample = useRef(null);
+
+  const canvasRef = useRef(null);
+  const seriesRef = useRef(null);
+  const lastSampleRef = useRef(null);
 
   const handleExport = () => {
     const blob = new Blob([JSON.stringify(getHistory(), null, 2)], {
@@ -39,93 +41,85 @@ export default function Ina219Panel() {
     setTimeout(() => URL.revokeObjectURL(url), 0);
   };
 
+  // El canvas se dibuja solo con requestAnimationFrame: no depende de los
+  // renders de React, que llegan a 20 por segundo con cada mensaje MQTT.
   useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return undefined;
+
+    const series = new TimeSeries();
+    const chart = new SmoothieChart({
+      responsive: true,
+      millisPerPixel: 10,
+      minValue: 32,
+      maxValue: 150,
+      interpolation: "bezier",
+      grid: {
+        fillStyle: "transparent",
+        strokeStyle: "#1f2937",
+        millisPerLine: 1000,
+        verticalSections: 4,
+      },
+      labels: { fillStyle: "#9ca3af", fontSize: 12, precision: 0 },
+      tooltip: true,
+      tooltipLine: { lineWidth: 1, strokeStyle: "#6b7280" },
+      tooltipFormatter: formatTooltip,
+    });
+
+    chart.addTimeSeries(series, {
+      strokeStyle: "#ff5722",
+      fillStyle: "rgba(255, 87, 34, 0.18)",
+      lineWidth: 2,
+      tooltipLabel: "Corriente (mA)",
+    });
+    // Pequeño retardo para que el punto nuevo entre deslizandose en vez de
+    // aparecer de golpe en el borde derecho.
+    chart.streamTo(canvas, 100);
+
+    seriesRef.current = series;
+
+    return () => {
+      chart.stop();
+      seriesRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const series = seriesRef.current;
+    if (!series) return;
+
     if (!live) {
-      wasLive.current = false;
-      lastEnergySample.current = null;
+      series.clear();
+      lastSampleRef.current = null;
       return;
     }
 
     if (
       !Number.isFinite(data.corrienteMotor) ||
-      lastSeen === lastEnergySample.current
+      lastSeen === lastSampleRef.current
     ) {
       return;
     }
 
-    const startNewSeries = !wasLive.current;
-    wasLive.current = true;
-    lastEnergySample.current = lastSeen;
-    setEnergyData((previous) => [
-      ...(startNewSeries ? [] : previous).slice(-59),
-      {
-        time: new Date(lastSeen).toLocaleTimeString(),
-        corriente: data.corrienteMotor * 1000,
-      },
-    ]);
-  }, [lastSeen, live, data.corrienteMotor]);
+    lastSampleRef.current = lastSeen;
+    series.append(lastSeen, data.corrienteMotor * 1000);
+  }, [live, lastSeen, data.corrienteMotor]);
 
   const corrienteMotor = fmtMilliamps(data.corrienteMotor);
   const potenciaMotor = fmtPower(data.potenciaMotor);
-  const energyChartData =
-    live && Number.isFinite(data.corrienteMotor) ? energyData : [];
 
   return (
     <section className="home__ina" aria-label="Consumo del motor INA219">
       <div className="dashboard-card home__ina-chart">
         <h4 className="card-title">Consumo del motor (INA219)</h4>
         <div className="home__ina-chart-body">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart
-              data={energyChartData}
-              margin={{ top: 10, right: 0, left: -20, bottom: 0 }}
-            >
-              <defs>
-                <linearGradient
-                  id="colorConsumoMotor"
-                  x1="0"
-                  y1="0"
-                  x2="0"
-                  y2="1"
-                >
-                  <stop offset="5%" stopColor="#ff5722" stopOpacity={0.5} />
-                  <stop offset="95%" stopColor="#ff5722" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid
-                strokeDasharray="3 3"
-                vertical={false}
-                stroke="#1f2937"
-              />
-              <XAxis dataKey="time" stroke="#6b7280" hide />
-              <YAxis
-                domain={[32, 150]}
-                allowDataOverflow
-                stroke="#6b7280"
-                tick={{ fontSize: 12 }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <Tooltip
-                formatter={(value) => Math.round(Number(value))}
-                contentStyle={{
-                  backgroundColor: "#1f2937",
-                  borderRadius: "8px",
-                  border: "1px solid #374151",
-                  boxShadow: "0 4px 6px rgba(0,0,0,0.3)",
-                }}
-              />
-              <Area
-                type="monotone"
-                dataKey="corriente"
-                name="Corriente (mA)"
-                stroke="#ff5722"
-                strokeWidth={3}
-                fill="url(#colorConsumoMotor)"
-              />
-            </AreaChart>
-          </ResponsiveContainer>
-          {energyChartData.length === 0 && (
+          <canvas
+            ref={canvasRef}
+            className="home__ina-canvas"
+            role="img"
+            aria-label="Corriente del motor en mA"
+          />
+          {!live && (
             <div className="home__ina-empty">OFFLINE — sin telemetría</div>
           )}
         </div>
