@@ -22,16 +22,25 @@ export const MQTT_STATUS_TOPIC =
   localStorage.getItem("mqtt.statusTopic") ||
   DEFAULT_STATUS_TOPIC;
 
-// Campos numericos que aceptamos del ESP32: clave del firmware -> [campo de
-// la web, escala]. La corriente y la potencia llegan en mA y mW; la web las
-// muestra en A y W.
-const FIELDS = {
-  speed: ["velocidad", 1],
-  rpm: ["rpm", 1],
-  potentiometer: ["potenciometro", 1],
-  current: ["corrienteMotor", 0.001],
-  power: ["potenciaMotor", 0.001],
-};
+// Campos de la app y nombres publicados actualmente por el firmware.
+const FIELDS = [
+  { name: "velocidad", aliases: ["velocidad", "speed"] },
+  { name: "rpm", aliases: ["rpm"] },
+  { name: "maxRpm", aliases: ["maxRpm"] },
+  { name: "potenciometro", aliases: ["potenciometro", "potentiometer"] },
+  { name: "bateria", aliases: ["bateria", "battery"] },
+  {
+    name: "corrienteMotor",
+    aliases: ["corrienteMotor", "current"],
+    scale: { current: 0.001 },
+  },
+  { name: "tensionMotor", aliases: ["tensionMotor", "motorVoltage"] },
+  {
+    name: "potenciaMotor",
+    aliases: ["potenciaMotor", "power"],
+    scale: { power: 0.001 },
+  },
+];
 
 // Number(null), Number("") y Number(true) dan 0/1: solo aceptamos numeros
 // o cadenas numericas para no tomar un payload roto por un dato valido.
@@ -47,7 +56,13 @@ function toNumber(value) {
 export function parseTelemetry(payload) {
   let parsed;
   try {
-    parsed = JSON.parse(payload);
+    // Acepta temporalmente payloads de firmware anterior que serializan
+    // valores no finitos como inf/NaN, aunque no sean literales JSON válidos.
+    const json = payload.replace(
+      /:\s*[-+]?(?:inf(?:inity)?|nan)(?=\s*[,}])/gi,
+      ":null",
+    );
+    parsed = JSON.parse(json);
   } catch {
     return null;
   }
@@ -56,9 +71,14 @@ export function parseTelemetry(payload) {
     return null;
 
   const data = {};
-  for (const [key, [field, scale]] of Object.entries(FIELDS)) {
-    const value = toNumber(parsed[key]);
-    if (value !== null) data[field] = value * scale;
+  for (const { name, aliases, scale = {} } of FIELDS) {
+    for (const alias of aliases) {
+      if (!(alias in parsed)) continue;
+
+      const value = toNumber(parsed[alias]);
+      if (value !== null) data[name] = value * (scale[alias] ?? 1);
+      break;
+    }
   }
 
   return Object.keys(data).length ? data : null;
