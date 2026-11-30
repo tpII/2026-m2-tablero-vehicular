@@ -25,6 +25,7 @@ static TaskHandle_t controlTask;
 static TaskHandle_t displayTask;
 static TaskHandle_t mqttTask;
 static TaskHandle_t monitorTask;
+static volatile bool mqttOnline;
 
 static void BuildTelemetryJson(const Telemetry &telemetry, char *payload, size_t size) {
   payload[0] = '\0';
@@ -58,6 +59,7 @@ static void RunDisplay(void *) {
   Telemetry telemetry;
   TickType_t lastWake = xTaskGetTickCount();
   for (;;) {
+    ShowDisplayStatus(mqttOnline);
     if (xQueuePeek(telemetryQueue, &telemetry, 0) == pdTRUE) {
       UpdateDisplayCycle();
       ShowDisplayGauges(telemetry.motor, telemetry.speed, telemetry.current);
@@ -71,10 +73,12 @@ static void RunMqtt(void *) {
   char payload[MQTT_PAYLOAD_SIZE];
   for (;;) {
     KeepMqttAlive();
+    bool online = IsMqttConnected();
     if (xQueuePeek(telemetryQueue, &telemetry, 0) == pdTRUE) {
       BuildTelemetryJson(telemetry, payload, sizeof(payload));
-      PublishMqtt(MQTT_TOPIC, payload);
+      online = PublishMqtt(MQTT_TOPIC, payload);
     }
+    mqttOnline = online;
     vTaskDelay(pdMS_TO_TICKS(MQTT_TASK_PERIOD_MS));
   }
 }
@@ -95,6 +99,37 @@ static void PrintTasks() {
   PrintTaskStack(monitorTask, MONITOR_TASK_STACK);
 }
 
+static uint32_t ReadRunTime(TaskHandle_t task) {
+  TaskStatus_t status;
+  vTaskGetInfo(task, &status, pdFALSE, eInvalid);
+  return status.ulRunTimeCounter;
+}
+
+static void PrintTaskCpu(TaskHandle_t task, uint32_t &lastRunTime, uint32_t elapsedUs) {
+  uint32_t runTime = ReadRunTime(task);
+  Serial.printf("%-8s cpu: %5.1f %%\n", pcTaskGetName(task), 100.0f * (runTime - lastRunTime) / elapsedUs);
+  lastRunTime = runTime;
+}
+
+static void PrintCoreCpu(int core, uint32_t &lastIdle, uint32_t elapsedUs) {
+  uint32_t idle = ulTaskGetIdleRunTimeCounterForCore(core);
+  Serial.printf("core %d   cpu: %5.1f %%\n", core, 100.0f - 100.0f * (idle - lastIdle) / elapsedUs);
+  lastIdle = idle;
+}
+
+static void PrintCpu() {
+  static uint32_t lastUs, lastControl, lastDisplay, lastMqtt, lastMonitor, lastIdle0, lastIdle1;
+  uint32_t nowUs = micros();
+  uint32_t elapsedUs = nowUs - lastUs;
+  lastUs = nowUs;
+  PrintTaskCpu(controlTask, lastControl, elapsedUs);
+  PrintTaskCpu(displayTask, lastDisplay, elapsedUs);
+  PrintTaskCpu(mqttTask, lastMqtt, elapsedUs);
+  PrintTaskCpu(monitorTask, lastMonitor, elapsedUs);
+  PrintCoreCpu(0, lastIdle0, elapsedUs);
+  PrintCoreCpu(1, lastIdle1, elapsedUs);
+}
+
 static void PrintMemory() {
   Serial.printf("Heap free: %lu | Min free: %lu | Largest block: %lu\n", ESP.getFreeHeap(), ESP.getMinFreeHeap(), ESP.getMaxAllocHeap());
 }
@@ -106,6 +141,7 @@ static void RunMonitor(void *) {
     if (xQueuePeek(telemetryQueue, &telemetry, 0) == pdTRUE) PrintControl(telemetry);
     PrintHall();
     PrintTasks();
+    PrintCpu();
     PrintMemory();
 //    PrintWifi();
 //    PrintMqtt();

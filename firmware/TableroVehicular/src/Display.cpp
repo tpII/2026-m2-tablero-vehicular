@@ -39,19 +39,23 @@ constexpr uint32_t GAUGE_END_ANGLE = 300;
 constexpr uint16_t GAUGE_TRACK_COLOR = 0x39E7;
 constexpr uint8_t GAUGE_VALUE_FONT = 7;
 constexpr uint8_t GAUGE_LABEL_FONT = 4;
+constexpr float GAUGE_CURRENT_SMOOTHING = 0.1f;
+constexpr int STATUS_DOT_RADIUS = 6;
+constexpr int STATUS_DOT_MARGIN = 10;
 
 struct DisplayGauge {
   const char *title;
   const char *unit;
+  float minimum;
   float maximum;
   uint8_t decimals;
   uint16_t color;
 };
 
 static const DisplayGauge displayGauges[GAUGE_COUNT] = {
-  {"PWM", "%", 100.0f, 1, TFT_GREEN},
-  {"Velocidad", "m/s", 5.0f, 2, TFT_CYAN},
-  {"Corriente", "mA", 1000.0f, 0, TFT_ORANGE},
+  {"PWM", "%", 0.0f, 100.0f, 1, TFT_GREEN},
+  {"Velocidad", "m/s", 0.0f, 0.6f, 2, TFT_CYAN},
+  {"Corriente", "mA", 32.0f, 150.0f, 0, TFT_ORANGE},
 };
 
 static TFT_eSPI tft;
@@ -61,6 +65,7 @@ static int gaugeAngle = -1;
 static unsigned long gaugeShownMs;
 static bool gaugeValueShown;
 static float gaugeShownValue;
+static int statusShown = -1;
 
 static void InitializeDisplay(uint8_t rotation) {
   tft.init();
@@ -101,8 +106,8 @@ static int GaugeCenterY() {
   return tft.height() / 2 + GAUGE_CENTER_OFFSET_Y;
 }
 
-static int GaugeAngle(float value, float maximum) {
-  float ratio = constrain(value / maximum, 0.0f, 1.0f);
+static int GaugeAngle(float value, const DisplayGauge &gauge) {
+  float ratio = constrain((value - gauge.minimum) / (gauge.maximum - gauge.minimum), 0.0f, 1.0f);
   return GAUGE_START_ANGLE + ratio * (GAUGE_END_ANGLE - GAUGE_START_ANGLE) + 0.5f;
 }
 
@@ -167,7 +172,7 @@ static void DrawGaugeDots() {
 }
 
 static void DrawGauge() {
-  int angle = GaugeAngle(gaugeValues[gaugeIndex], displayGauges[gaugeIndex].maximum);
+  int angle = GaugeAngle(gaugeValues[gaugeIndex], displayGauges[gaugeIndex]);
   if (angle != gaugeAngle) DrawGaugeArc(angle);
   gaugeAngle = angle;
   DrawGaugeValue();
@@ -186,12 +191,18 @@ static void ShowGauge(int index) {
 static void ShowDisplayGauges(float pwmPercent, float speedMetersPerSecond, float currentMilliamps) {
   gaugeValues[GAUGE_PWM] = pwmPercent;
   gaugeValues[GAUGE_SPEED] = speedMetersPerSecond;
-  gaugeValues[GAUGE_CURRENT] = currentMilliamps;
+  gaugeValues[GAUGE_CURRENT] += (currentMilliamps - gaugeValues[GAUGE_CURRENT]) * GAUGE_CURRENT_SMOOTHING;
   DrawGauge();
 }
 
 static void UpdateDisplayCycle() {
   if (millis() - gaugeShownMs >= DISPLAY_CYCLE_MS) ShowGauge(gaugeIndex + 1);
+}
+
+static void ShowDisplayStatus(bool online) {
+  if (statusShown == online) return;
+  statusShown = online;
+  tft.fillCircle(tft.width() - STATUS_DOT_MARGIN, STATUS_DOT_MARGIN, STATUS_DOT_RADIUS, online ? TFT_GREEN : TFT_BLUE);
 }
 
 static void PrintDisplay() {
