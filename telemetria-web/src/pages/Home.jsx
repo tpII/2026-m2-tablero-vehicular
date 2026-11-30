@@ -5,9 +5,10 @@ import TftPanel from "../components/TftPanel";
 import useTelemetry from "../mqtt/useTelemetry";
 import "./Home.css";
 
-const MAX_SPEED = 120;
+// El firmware publica `speed` en m/s: la TFT usa 0..0.6 con 2 decimales.
+const MAX_SPEED_MS = 0.6;
 
-const SPEED_LABELS = ["0", "30", "60", "90", "120"];
+const SPEED_LABELS = ["0.00", "0.15", "0.30", "0.45", "0.60"];
 const RPM_LABELS = ["0", "1500", "3000", "4500", "6000"];
 
 // Zonas en % de fondo escala, igual que setZones() de MeterWidget
@@ -43,9 +44,10 @@ export default function Home() {
           <div className="tft-screen">
             <MeterGauge
               value={data.velocidad}
-              fullScale={MAX_SPEED}
-              label="KM/H"
-              unit="km/h"
+              fullScale={MAX_SPEED_MS}
+              label="M/S"
+              unit="m/s"
+              decimals={2}
               scaleLabels={SPEED_LABELS}
               zones={SPEED_ZONES}
             />

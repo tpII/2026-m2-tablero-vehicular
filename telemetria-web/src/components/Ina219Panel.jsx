@@ -11,7 +11,11 @@ import {
 import useTelemetry from "../mqtt/useTelemetry";
 
 // Sin telemetria el hook entrega ceros; el fallback cubre valores no numericos.
-const fmt = (value) => (Number.isFinite(value) ? value : 0).toFixed(3);
+// El firmware mide en mA y la web guarda A: se convierte de vuelta para mostrar
+// la misma escala de la TFT (32..150 mA, 0 decimales).
+const safe = (value) => (Number.isFinite(value) ? value : 0);
+const fmtMilliamps = (value) => Math.round(safe(value) * 1000);
+const fmtPower = (value) => safe(value).toFixed(3);
 
 // Consumo del INA219: grafico de corriente + lecturas de corriente y potencia.
 export default function Ina219Panel() {
@@ -56,13 +60,13 @@ export default function Ina219Panel() {
       ...(startNewSeries ? [] : previous).slice(-59),
       {
         time: new Date(lastSeen).toLocaleTimeString(),
-        corriente: data.corrienteMotor,
+        corriente: data.corrienteMotor * 1000,
       },
     ]);
   }, [lastSeen, live, data.corrienteMotor]);
 
-  const corrienteMotor = fmt(data.corrienteMotor);
-  const potenciaMotor = fmt(data.potenciaMotor);
+  const corrienteMotor = fmtMilliamps(data.corrienteMotor);
+  const potenciaMotor = fmtPower(data.potenciaMotor);
   const energyChartData =
     live && Number.isFinite(data.corrienteMotor) ? energyData : [];
 
@@ -95,12 +99,15 @@ export default function Ina219Panel() {
               />
               <XAxis dataKey="time" stroke="#6b7280" hide />
               <YAxis
+                domain={[32, 150]}
+                allowDataOverflow
                 stroke="#6b7280"
                 tick={{ fontSize: 12 }}
                 axisLine={false}
                 tickLine={false}
               />
               <Tooltip
+                formatter={(value) => Math.round(Number(value))}
                 contentStyle={{
                   backgroundColor: "#1f2937",
                   borderRadius: "8px",
@@ -111,7 +118,7 @@ export default function Ina219Panel() {
               <Area
                 type="monotone"
                 dataKey="corriente"
-                name="Corriente (A)"
+                name="Corriente (mA)"
                 stroke="#ff5722"
                 strokeWidth={3}
                 fill="url(#colorConsumoMotor)"
@@ -128,7 +135,7 @@ export default function Ina219Panel() {
         <div className="dashboard-card">
           <div className="card-title">Corriente del motor</div>
           <div className="home__ina-value">
-            {corrienteMotor} <span className="home__ina-unit">A</span>
+            {corrienteMotor} <span className="home__ina-unit">mA</span>
           </div>
         </div>
 
