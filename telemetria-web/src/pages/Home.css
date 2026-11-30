@@ -4,6 +4,37 @@
     gap: 1.5rem;
 }
 
+/* En pantallas anchas, tablero y panel INA conviven en la misma fila y
+   comparten altura. */
+@media (min-width: 901px) {
+    .home {
+        display: grid;
+        grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr);
+        grid-template-areas: "tft ina";
+        align-items: stretch;
+    }
+
+    .tft-stage {
+        grid-area: tft;
+    }
+
+    .home__ina {
+        grid-area: ina;
+        height: 100%;
+    }
+
+    .home__ina-chart {
+        flex: 1 1 auto;
+        min-height: 0;
+    }
+
+    /* El tablero es 5:4: limitar el ancho segun la altura disponible evita
+       tener que scrollear para ver el panel de consumo completo. */
+    .tft-frame {
+        max-width: min(860px, calc((100vh - 220px) * 1.25));
+    }
+}
+
 .home__header {
     text-align: center;
 }
@@ -42,6 +73,11 @@
 .home__badge--live {
     border-color: #10b981;
     color: #10b981;
+}
+
+.home__badge--offline {
+    border-color: #ef4444;
+    color: #ef4444;
 }
 
 /* === TABLERO === */
@@ -85,4 +121,91 @@
 /* El tablero ya no imita el barrido de lineas de la TFT */
 .tft-screen__scanlines {
     display: none;
+}
+
+/* === CONSUMO DEL INA219 === */
+
+.home__ina {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.home__ina-chart {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    min-height: 250px;
+}
+
+.home__ina-chart-body {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.home__ina-empty {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: #9ca3af;
+    pointer-events: none;
+}
+
+.home__ina-metrics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem;
+}
+
+.home__ina-value {
+    font-size: 1.8rem;
+    font-weight: 800;
+    color: #f3f4f6;
+}
+
+.home__ina-unit {
+    font-size: 1rem;
+    color: #9ca3af;
+}
+
+@media (max-width: 640px) {
+    .home__ina-metrics {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* === EXPORTAR TELEMETRIA === */
+
+.home__ina-export .card-title {
+    margin-bottom: 1rem;
+}
+
+.home__export {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.home__export-button {
+    padding: 0.25rem 0.6rem;
+    border: 1px solid #374151;
+    border-radius: 4px;
+    background-color: #1f2937;
+    color: #e5e7eb;
+    font-family: inherit;
+    font-size: 0.75rem;
+    cursor: pointer;
+}
+
+.home__export-button:hover:not(:disabled) {
+    background-color: #374151;
+    border-color: #4b5563;
+}
+
+.home__export-button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
 }

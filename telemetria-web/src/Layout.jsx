@@ -6,8 +6,7 @@ export default function Layout() {
     <div className="app-container">
       <nav className="header-nav">
         <NavLink to="/">Home</NavLink>
-        <NavLink to="/telemetry">Telemetry</NavLink>
-        <NavLink to="/mqtt-test">MQTT Test</NavLink>
+        <NavLink to="/mqtt">MQTT</NavLink>
       </nav>
 
       <main style={{ padding: '2rem', maxWidth: '1400px', margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>

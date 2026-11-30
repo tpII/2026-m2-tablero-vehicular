@@ -1,0 +1,66 @@
+.status-lights {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: space-around;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    padding: calc(6 * var(--px));
+    background: var(--tft-face);
+    border: 1px solid var(--tft-line);
+    border-radius: calc(10 * var(--px));
+    font-family:
+        "Share Tech Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+.status-lights__title {
+    color: var(--tft-dim);
+    font-size: calc(11 * var(--px));
+    letter-spacing: calc(1.5 * var(--px));
+    text-transform: uppercase;
+}
+
+.status-lights__lamp {
+    display: flex;
+    align-items: center;
+    gap: calc(4 * var(--px));
+    opacity: 0.35;
+}
+
+.status-lights__lamp.is-on {
+    opacity: 1;
+}
+
+.status-lights__bulb {
+    flex: 0 0 auto;
+    width: calc(12 * var(--px));
+    height: calc(12 * var(--px));
+    border: 1px solid var(--tft-line);
+    border-radius: 50%;
+    background: var(--tft-faint);
+    box-shadow: inset 0 calc(2 * var(--px)) calc(3 * var(--px)) rgba(0, 0, 0, 0.6);
+}
+
+.status-lights__lamp--green.is-on .status-lights__bulb {
+    background: var(--z-green);
+    border-color: var(--z-green);
+    box-shadow: 0 0 calc(8 * var(--px)) rgba(34, 197, 94, 0.85);
+}
+
+.status-lights__lamp--red.is-on .status-lights__bulb {
+    background: var(--z-red);
+    border-color: var(--z-red);
+    box-shadow: 0 0 calc(8 * var(--px)) rgba(239, 68, 68, 0.85);
+}
+
+.status-lights__label {
+    color: var(--tft-dim);
+    font-size: calc(11 * var(--px));
+    font-weight: 700;
+    letter-spacing: calc(0.5 * var(--px));
+}
+
+.status-lights__lamp.is-on .status-lights__label {
+    color: var(--tft-text);
+}

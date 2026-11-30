@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef } from "react";
 import useTelemetry from "../mqtt/useTelemetry";
 
-// El provider solo emite estados en espanol y useTelemetry agrega "sin-datos"
-// cuando hay conexion pero la telemetria llego vieja. Antes se comparaba
-// contra "Connected", que nunca se emitia, y una conexion sana quedaba ambar.
+// El provider emite estados del broker en espanol; useTelemetry agrega
+// "sin-datos" cuando la telemetria llego vieja y "offline" cuando el ESP32
+// no esta conectado. Antes se comparaba contra "Connected", que nunca se
+// emitia, y una conexion sana quedaba ambar.
 const COLOR_POR_ESTADO = {
   conectado: "#10b981",
   "sin-datos": "#f59e0b",
@@ -12,7 +13,7 @@ const COLOR_POR_ESTADO = {
   error: "#ef4444",
 };
 
-export default function MQTTTest() {
+export default function MQTT() {
   const { source, status, deviceStatus, lastMessage } = useTelemetry();
   const live = source === "esp32";
 
@@ -28,9 +29,9 @@ export default function MQTTTest() {
 
   // lastMessage solo cambia cuando entra un mensaje por el broker, asi que es
   // el unico disparador correcto para agregar una linea. Logueamos el payload
-  // crudo, no el objeto fusionado con el simulador: asi se ve lo que vino por
-  // el cable, y los mensajes que el parser rechazo (LWT "online"/"offline",
-  // JSON roto) tambien quedan a la vista en vez de desaparecer.
+  // crudo, no el objeto ya validado: asi se ve lo que vino por el cable, y los
+  // mensajes que el parser rechazo (LWT "online"/"offline", JSON roto)
+  // tambien quedan a la vista en vez de desaparecer.
   useEffect(() => {
     if (!lastMessage.seq) return;
 
@@ -97,7 +98,7 @@ export default function MQTTTest() {
           alignItems: "center",
         }}
       >
-        <h2 style={{ margin: 0, color: "#f3f4f6" }}>MQTT & Connection Test</h2>
+        <h2 style={{ margin: 0, color: "#f3f4f6" }}>MQTT</h2>
         <button
           onClick={clearLogs}
           style={{
@@ -163,15 +164,10 @@ export default function MQTTTest() {
             style={{
               fontSize: "1.2rem",
               fontWeight: "bold",
-              color:
-                deviceStatus === "online"
-                  ? "#10b981"
-                  : deviceStatus === "offline"
-                    ? "#ef4444"
-                    : "#9ca3af",
+              color: deviceStatus === "online" ? "#10b981" : "#ef4444",
             }}
           >
-            {deviceStatus}
+            {deviceStatus === "online" ? "online" : "offline"}
           </div>
         </div>
 

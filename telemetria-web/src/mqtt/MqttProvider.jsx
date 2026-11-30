@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import mqtt from "mqtt";
 import { MqttContext } from "./useMqtt";
 import {
@@ -15,6 +15,13 @@ export default function MqttProvider({ children }) {
   const [deviceStatus, setDeviceStatus] = useState("desconocido");
   const [data, setData] = useState(null);
   const [lastSeen, setLastSeen] = useState(0);
+
+  // Historial de telemetria valida para exportar. La ref guarda los datos,
+  // el state solo el contador de la tarjeta y getHistory se llama desde el
+  // handler de descarga, nunca durante el render.
+  const historyRef = useRef([]);
+  const [historyCount, setHistoryCount] = useState(0);
+  const getHistory = useCallback(() => historyRef.current, []);
 
   // Ultimo mensaje recibido, sea o no telemetria valida. `seq` avanza con cada
   // mensaje y `ok` guarda si parseTelemetry lo acepto, para que la consola de
@@ -61,6 +68,12 @@ export default function MqttProvider({ children }) {
       if (parsed) {
         setData(parsed);
         setLastSeen(Date.now());
+        historyRef.current.push({
+          timestamp: new Date().toISOString(),
+          topic,
+          payload: parsed,
+        });
+        setHistoryCount((count) => count + 1);
       }
 
       // Pero todos los mensajes se cuentan, validos o no.
@@ -89,8 +102,10 @@ export default function MqttProvider({ children }) {
       data,
       lastSeen,
       lastMessage,
+      historyCount,
+      getHistory,
     }),
-    [status, deviceStatus, data, lastSeen, lastMessage],
+    [status, deviceStatus, data, lastSeen, lastMessage, historyCount, getHistory],
   );
 
   return <MqttContext.Provider value={value}>{children}</MqttContext.Provider>;

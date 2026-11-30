@@ -5,8 +5,7 @@ import './index.css';
 
 import Layout from './Layout';
 import Home from './pages/Home';
-import Telemetry from './pages/Telemetry';
-import MQTTTest from './pages/MQTT-test';
+import MQTT from './pages/MQTT';
 import MqttProvider from './mqtt/MqttProvider';
 
 // Definimos el árbol de rutas
@@ -20,12 +19,8 @@ const router = createBrowserRouter([
         element: <Home />,
       },
       {
-        path: "/telemetry", // Ruta para la pestaña telemetry
-        element: <Telemetry />,
-      },
-      {
-        path: "/mqtt-test", // Ruta para la pestaña MQTT Test
-        element: <MQTTTest />,
+        path: "/mqtt", // Ruta para la consola MQTT
+        element: <MQTT />,
       }
     ],
   },
